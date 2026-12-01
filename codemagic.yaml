@@ -15,11 +15,42 @@ workflows:
     scripts:
       - name: Install dependencies
         script: npm install
-      - name: Build web app and sync Capacitor iOS project
+      - name: Build web app and prepare Capacitor iOS project
         script: |
           npm run build
           if [ ! -d ios ]; then npx cap add ios; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          podfile = Path('ios/App/Podfile')
+          text = podfile.read_text()
+          text, count = re.subn(r"platform :ios,\s*['\"][^'\"]+['\"]", "platform :ios, '15.0'", text, count=1)
+          if count != 1:
+              raise SystemExit('Could not set the iOS 15 platform in ios/App/Podfile')
+          podfile.write_text(text)
+          PY
           npx cap sync ios
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          projects = [
+              Path('ios/App/App.xcodeproj/project.pbxproj'),
+              Path('ios/App/Pods/Pods.xcodeproj/project.pbxproj'),
+          ]
+          for project in projects:
+              if not project.exists():
+                  raise SystemExit(f'Missing generated Xcode project: {project}')
+              text = project.read_text()
+              updated, count = re.subn(
+                  r'(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)[0-9]+(?:\.[0-9]+)*;',
+                  r'\g<1>15.0;',
+                  text,
+              )
+              if count == 0:
+                  raise SystemExit(f'No iOS deployment target found in {project}')
+              project.write_text(updated)
+              print(f'Set {count} iOS deployment target(s) to 15.0 in {project}')
+          PY
           npx capacitor-assets generate --ios --iconBackgroundColor '#0f1512' --splashBackgroundColor '#0f1512'
       - name: Set the iOS build number
         script: |
@@ -28,10 +59,7 @@ workflows:
       - name: Apply iOS signing profiles
         script: xcode-project use-profiles
       - name: Build signed IPA
-        script: |
-          xcode-project build-ipa \
-            --workspace "$CM_BUILD_DIR/ios/App/App.xcworkspace" \
-            --scheme App
+        script: xcode-project build-ipa --workspace "$CM_BUILD_DIR/ios/App/App.xcworkspace" --scheme App
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
