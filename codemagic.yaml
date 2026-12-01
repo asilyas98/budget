@@ -5,6 +5,7 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       groups:
+        - budget
         - budgetwisdom_app
       ios_signing:
         distribution_type: app_store
