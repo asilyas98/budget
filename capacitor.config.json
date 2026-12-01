@@ -1,0 +1,8 @@
+{
+  "appId": "com.simpleai.budget",
+  "appName": "Greenline",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "automatic"
+  }
+}
